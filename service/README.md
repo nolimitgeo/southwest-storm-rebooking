@@ -38,8 +38,9 @@ This project doesn't automatically grant table access to API roles. `service_rol
 - The rules pick which flights are allowed: every Section 2 check, and enough seats for the whole party.
 - The model is shown at most 8 of those flights, best first, and chooses one with a short explanation for the agent. It can use the booking's `agent_note` and needs, such as "Land before 9pm local".
 - Its choice is used only if it names one of those flights. Otherwise, or if its reply can't be read, `final_flight_no` falls back to the rules' pick and `model_choice.note` says why.
+- `final_suggestion` is the one to act on. When the model's pick is accepted, the rules run again on that flight, so its fare outcome, warnings and seating describe the flight actually offered. `rule_suggestion` is the rules' own pick, kept for comparison.
 - Splits and "no option" results stay with the rules, so the adult/minor safety check never depends on the model.
-- The passenger's name isn't sent to the model.
+- Only the booking fields listed in `BOOKING_FIELDS_FOR_MODEL` (`app/advisor.py`) are sent: party size, route, earliest departure, fare class, waiver flag, needs and the agent note. Names, booking ids, fares paid and loyalty tier never leave the service. The agent note is sent because it carries constraints like "Land before 9pm local", so agents shouldn't put personal details in it.
 - If the OpenRouter settings are missing, the endpoint returns 503 naming the missing setting. If OpenRouter itself fails, it returns 502.
 
 `adults` and `minors` are optional:

@@ -103,11 +103,11 @@ Claude added the settings and noted that no endpoint called the model yet, then 
 | Confirm and seat races | Two agents could be shown the same last seats. | The service stays read-only. The README says the later Confirm step must re-check open seats in one guarded write. |
 | Supabase access | The secret key needed read access to both tables. | Read-only access granted to `service_role`. RLS is not a concern for this mock project. |
 | Model settings | The service needed a place for a model key. | `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` added to `service/.env.example`, and read by `app/model_config.py`, which raises a clear error when either is missing. |
-| Asking the model | The service had to be able to ask a model for a rebooking, without letting it break the waiver rules. | `GET /suggestions/{booking_id}/model`: the model chooses among the flights that already pass the rules, and explains its choice. A choice outside that list is rejected in favour of the rules' pick. Splits stay with the rules. |
+| Asking the model | The service had to be able to ask a model for a rebooking, without letting it break the waiver rules. | `GET /suggestions/{booking_id}/model`: the model chooses among the flights that already pass the rules, and explains its choice. A choice outside that list is rejected in favour of the rules' pick. Splits stay with the rules. An automated security review then found two gaps: the fare and warnings described the rules' flight even when the model picked another, and too much booking data was sent. Now the rules re-run on the model's flight to produce `final_suggestion`, and only an allowlist of booking fields is sent. |
 | Security review | An automated review flagged that the API has no login. | Accepted for now, since the service runs only on localhost. Login is needed before any shared deployment. |
 
 ## 5. Result
 
-- 36 tests pass. The model endpoint's tests use a fake OpenRouter.
+- 38 tests pass. The model endpoint's tests use a fake OpenRouter.
 - A live run against Supabase gives one whole-party suggestion for each of the 140 bookings, matching an offline run over the CSVs.
 - Pull request: nolimitgeo/southwest-storm-rebooking#1

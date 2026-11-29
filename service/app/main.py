@@ -102,10 +102,10 @@ def booking_model_suggestion(
         raise HTTPException(status_code=404, detail=f"Booking {booking_id} not found")
     flights = repo.list_flights(booking.origin_airport, booking.destination_airport)
     try:
-        rules = suggest(booking, flights, adults=adults, minors=minors, request_date=request_date)
+        return model_suggestion(
+            settings, booking, flights, adults=adults, minors=minors, request_date=request_date
+        )
     except InvalidPartyComposition as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    try:
-        return model_suggestion(settings, booking, flights, rules)
     except ModelCallError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

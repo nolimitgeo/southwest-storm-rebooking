@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from typing import Optional
 
 import httpx
 from pydantic import BaseModel
 
-from .matcher import whole_party_candidates
+from .matcher import suggest, whole_party_candidates
 from .model_config import ModelSettings
 from .models import Booking, Flight, Suggestion
 
@@ -51,6 +52,8 @@ class ModelChoice(BaseModel):
 class ModelSuggestion(BaseModel):
     booking_id: str
     final_flight_no: Optional[str]
+    # The suggestion to act on: fare, warnings and seating for final_flight_no.
+    final_suggestion: Suggestion
     rule_suggestion: Suggestion
     model_choice: Optional[ModelChoice]
 
@@ -59,10 +62,25 @@ class ModelCallError(RuntimeError):
     pass
 
 
+# Only what the model needs to choose a flight. Names, booking and
+# confirmation ids, fares paid and loyalty tier are never sent.
+BOOKING_FIELDS_FOR_MODEL = (
+    "party_size",
+    "origin_airport",
+    "destination_airport",
+    "earliest_acceptable_departure",
+    "fare_class",
+    "waiver_eligible",
+    "has_checked_bags",
+    "needs_wheelchair_assist",
+    "travels_with_infant",
+    "onward_connection_flight_no",
+    "agent_note",
+)
+
+
 def _booking_payload(booking: Booking) -> dict:
-    # The passenger's name is left out: the model doesn't need it.
-    data = booking.model_dump(mode="json", exclude={"lead_passenger_name"})
-    return data
+    return booking.model_dump(mode="json", include=set(BOOKING_FIELDS_FOR_MODEL))
 
 
 def _flight_payload(flight: Flight, party_size: int) -> dict:
@@ -123,36 +141,52 @@ def model_suggestion(
     settings: ModelSettings,
     booking: Booking,
     flights: list[Flight],
-    rule_suggestion: Suggestion,
+    adults: Optional[int] = None,
+    minors: Optional[int] = None,
+    request_date: Optional[date] = None,
     client: Optional[httpx.Client] = None,
 ) -> ModelSuggestion:
+    rules = suggest(booking, flights, adults=adults, minors=minors, request_date=request_date)
     candidates = whole_party_candidates(booking, flights)[:MAX_CANDIDATES]
-    base = dict(booking_id=booking.booking_id, rule_suggestion=rule_suggestion)
+
+    def result(final: Suggestion, choice: Optional[ModelChoice]) -> ModelSuggestion:
+        return ModelSuggestion(
+            booking_id=booking.booking_id,
+            final_flight_no=final.suggested_flight_no,
+            final_suggestion=final,
+            rule_suggestion=rules,
+            model_choice=choice,
+        )
 
     # Splits and "no option" stay with the rules: the adult/minor safety
     # checks aren't something to hand to a model.
     if not candidates:
-        return ModelSuggestion(**base, final_flight_no=rule_suggestion.suggested_flight_no, model_choice=None)
+        return result(rules, None)
 
     try:
         choice = ask_model(settings, booking, candidates, client)
     except ValueError as exc:
-        return ModelSuggestion(
-            **base,
-            final_flight_no=rule_suggestion.suggested_flight_no,
-            model_choice=ModelChoice(
+        return result(
+            rules,
+            ModelChoice(
                 model=settings.model, flight_no=None, explanation=None, accepted=False,
                 note=f"Model reply could not be read ({exc}); using the rules' pick.",
             ),
         )
 
     flight_no = choice.get("flight_no")
-    valid = {f.flight_no for f in candidates}
-    accepted = flight_no in valid
-    return ModelSuggestion(
-        **base,
-        final_flight_no=flight_no if accepted else rule_suggestion.suggested_flight_no,
-        model_choice=ModelChoice(
+    chosen = next((f for f in candidates if f.flight_no == flight_no), None)
+    accepted = chosen is not None
+    # Re-run the rules on the chosen flight alone, so the fare outcome,
+    # warnings and seating all describe the flight the agent will offer.
+    final = (
+        suggest(booking, [chosen], adults=adults, minors=minors, request_date=request_date)
+        if accepted
+        else rules
+    )
+    return result(
+        final,
+        ModelChoice(
             model=settings.model,
             flight_no=flight_no,
             explanation=choice.get("explanation"),
