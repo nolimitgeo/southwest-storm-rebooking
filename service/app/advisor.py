@@ -30,10 +30,25 @@ departs at or after the booking's earliest acceptable departure, and has enough 
 the whole party. They are listed best first by the rules (scheduled before delayed, then \
 earliest departure, then more adjacent seats).
 
-Choose the one flight the agent should offer. Prefer the rules' order unless the booking's \
-agent_note or needs give a clear reason to pick another candidate (for example, "Land before \
-9pm local", wheelchair assistance, or a party that must sit together). Never choose a flight \
-that is not in the list.
+Choose the one flight the agent should offer. Prefer the rules' order. Pick a later candidate \
+only when the first one breaks a hard constraint stated in the booking's agent_note or needs \
+(for example, it lands after a "Land before 9pm local" deadline). Never choose a flight that is \
+not in the list.
+
+Seating together is not a reason to choose a later flight: the policy is that the earlier \
+flight wins and adjacent seats only break ties between otherwise equal flights. If the party \
+can't all sit together on the chosen flight, say so in the explanation so the agent can tell \
+the customer.
+
+Only state facts that appear in the booking or candidate data. In particular:
+- Onward connections are not checked: the connecting flight's times are not in the data. If \
+the booking has an onward_connection_flight_no, never say the connection works or is likely to \
+work. Tell the agent to check the connection before offering the flight.
+- Fares and fare differences are worked out separately by the service. Do not mention fare \
+amounts, fare differences, or what the waiver covers.
+
+Write the explanation for the agent, not the customer: refer to "the customer" or "the party", \
+never "you".
 
 Reply with only a JSON object, no other text:
 {"flight_no": "<one candidate flight_no>", "explanation": "<2-3 sentences for the agent: why \
