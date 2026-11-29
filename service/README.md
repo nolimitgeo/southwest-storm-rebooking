@@ -18,6 +18,9 @@ Open http://127.0.0.1:8000/docs for the interactive API docs. Both tables have r
 `.env` holds two groups of settings:
 - **Supabase:** `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 - **Model, through OpenRouter:** `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`, read by `app/model_config.py`. It raises a clear error if either one is missing.
+  - This project uses `nvidia/nemotron-3-ultra-550b-a55b:free` (NVIDIA Nemotron 3 Ultra, free tier).
+  - Free models on OpenRouter have tight rate limits. Rate-limit errors come back from the endpoint as 502.
+  - The provider may log prompts sent to free models, which is fine for this mock data.
 
 How this service was requested from Claude Code, including the prompt and the clarifying Q&A, is in [BUILD_PROMPT.md](../BUILD_PROMPT.md).
 

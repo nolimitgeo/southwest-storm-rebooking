@@ -93,6 +93,12 @@ Claude added the settings and noted that no endpoint called the model yet, then 
 
 > Yes, add it
 
+Choosing the model:
+
+> For this project we'll be trying out Nemotron-3Ultra
+>
+> nvidia/nemotron-3-ultra-550b-a55b:free
+
 ## 4. Decisions made during the build
 
 | Topic | What came up | Decision |
