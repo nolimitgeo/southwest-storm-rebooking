@@ -2,6 +2,8 @@
 
 FastAPI service that reads `cancelled_bookings` and `flight_seat_availability` from Supabase and suggests one rebooking flight per `booking_id`, following [REBOOKING_SPEC.md](../REBOOKING_SPEC.md) and the Storm Travel Waiver Fare Rules Bulletin. It only suggests. It never books, holds or moves a seat.
 
+> **Confirm step (later stage, React page):** two agents can be shown the same last seats, so Confirm must re-check open seats before it writes anything. The check and the write should be one operation, for example `update ... set open_seats_total = open_seats_total - n where flight_no = :flight and open_seats_total >= n`, so the second agent gets "seats just taken" instead of overbooking. All flights in a split should be confirmed in one transaction.
+
 ## Run
 
 ```bash
