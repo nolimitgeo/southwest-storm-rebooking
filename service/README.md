@@ -15,6 +15,12 @@ cp .env.example .env   # then paste the Supabase secret (service_role) key
 
 Open http://127.0.0.1:8000/docs for the interactive API docs. Both tables have row-level security turned on, so the service needs the secret key. Keep that key server-side only.
 
+`.env` holds two groups of settings:
+- **Supabase:** `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- **Model, through OpenRouter:** `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`, read by `app/model_config.py`. It raises a clear error if either one is missing.
+
+How this service was requested from Claude Code, including the prompt and the clarifying Q&A, is in [BUILD_PROMPT.md](../BUILD_PROMPT.md).
+
 The `.env` can sit in `service/` or at the repo root. The service loads the first one it finds, walking up from `service/app/`.
 
 This project doesn't automatically grant table access to API roles. `service_role` has read-only access through the migration `grant_service_role_read_rebooking_tables`. Any new table the service reads needs the same `grant select ... to service_role`.

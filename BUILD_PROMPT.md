@@ -1,6 +1,8 @@
-# How this service was built with Claude Code
+# Build prompt: Denver storm rebooking service
 
-This log records the prompt that started the build, the questions Claude asked before writing code, and the decisions made along the way.
+These are the prompts used with Claude Code to build `service/`, so anyone can see how the service was requested, or rebuild it the same way. The user's own messages are quoted word for word. The clarifying questions Claude asked, and the answers given, follow the prompt.
+
+**Inputs the prompt relies on:** `REBOOKING_SPEC.md`, the *Storm Travel Waiver Fare Rules Bulletin* PDF, and the Supabase tables `cancelled_bookings` and `flight_seat_availability`. Those two tables were loaded earlier in the same session from the CSVs in `spreadsheets/`.
 
 ## 1. The original prompt
 
@@ -18,7 +20,7 @@ This log records the prompt that started the build, the questions Claude asked b
 
 ## 2. Clarifying questions before the build
 
-Claude read `REBOOKING_SPEC.md`, the waiver bulletin and the Supabase data, then asked four questions. Each answer is shown with the options that were offered.
+Claude read the spec, the bulletin and the Supabase data, then asked four questions. Each answer is shown with the options that were offered.
 
 ### Q1. Adults and minors
 
@@ -41,7 +43,7 @@ Claude read `REBOOKING_SPEC.md`, the waiver bulletin and the Supabase data, then
 | Split plan + whole-party plan B (Recommended) | The split flights with seat counts, plus the next flight that fits the whole party, even if it's later. |
 | Only the single best flight | Always exactly one flight number, or "none". |
 
-**Answer (custom):** "Split plan + whole party plan B **IF** that next later flight is within the waiver window."
+**Answer (custom):** "Split plan + whole party plan B IF that next later flight is within the waiver window"
 
 ### Q3. Seat contention between bookings
 
@@ -65,19 +67,42 @@ Claude read `REBOOKING_SPEC.md`, the waiver bulletin and the Supabase data, then
 
 **Answer:** Earlier flight wins.
 
-## 3. Decisions made during and after the build
+## 3. Follow-up prompts
+
+**Working out a missing adult or minor count.** Claude explained that a request giving only `adults` was rejected. The user replied:
+
+> Yes if it does not break any other edge cases. We can work out the msising number itself
+
+**The Confirm step and seat races.** The user asked:
+
+> One thing to cover is that two agents could confirm onto the same last seats, so your Confirm step should re-check open seats before it writes anything. Does your Claude Code build do that re-check?
+
+Claude explained that the service has no Confirm step and never writes. The user then said:
+
+> You're right, and I got that wrong earlier. Confirm belongs to the React page in a later stage, so a read-only suggestion service is correct here, and keeping it away from writes fits the spec. Put a line in your README that the Confirm step must re-check open seats before it writes.
+>
+> Work is ready so push to Github
+>
+> (btw this is a mock project so no worries about RLS right now)
+
+**Model settings.** After review feedback that there was nowhere for a model key, the user said:
+
+> Were using OpenRouter by the way
+
+## 4. Decisions made during the build
 
 | Topic | What came up | Decision |
 |---|---|---|
 | Plan B vs the spec | Spec §3 searches for a whole-party flight across the whole 18–23 Nov window before suggesting any split. So when a split happens, no in-window plan B can exist. | Plan B is empty for splits. The response flags Revenue Management (2.5 / 4.3) instead. |
 | Fare difference | `fare_paid_usd` is the whole party's fare, while `base_fare_usd` is per seat. | Compare open fare × seats against `fare_paid_usd`. Listed as an assumption to confirm. |
-| Missing adult or minor count | At first the API rejected a request that gave only one of the two counts. | Changed at the user's request: the missing count is worked out from `party_size`, and impossible combinations are still rejected. |
-| Two agents confirming the same last seats | The user asked whether the build re-checks seats before writing. | The service is read-only by design. Confirm belongs to the later React page and must re-check open seats in one guarded write. This is noted in the README. |
-| Supabase access | The secret key needed read access to both tables. | Read-only access granted to `service_role`. The user confirmed RLS is not a concern for this mock project. |
+| Missing adult or minor count | At first the API rejected a request with only one of the two counts. | The missing count is worked out from `party_size`. Impossible combinations are still rejected. |
+| Confirm and seat races | Two agents could be shown the same last seats. | The service stays read-only. The README says the later Confirm step must re-check open seats in one guarded write. |
+| Supabase access | The secret key needed read access to both tables. | Read-only access granted to `service_role`. RLS is not a concern for this mock project. |
+| Model settings | The service needed a place for a model key. | `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` added to `service/.env.example`, and read by `app/model_config.py`, which raises a clear error when either is missing. |
 | Security review | An automated review flagged that the API has no login. | Accepted for now, since the service runs only on localhost. Login is needed before any shared deployment. |
 
-## 4. Result
+## 5. Result
 
-- 24 tests pass.
+- 27 tests pass.
 - A live run against Supabase gives one whole-party suggestion for each of the 140 bookings, matching an offline run over the CSVs.
 - Pull request: nolimitgeo/southwest-storm-rebooking#1
