@@ -12,7 +12,9 @@ from typing import Optional
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 
+from .advisor import ModelCallError, ModelSuggestion, model_suggestion
 from .matcher import InvalidPartyComposition, suggest
+from .model_config import ModelSettings
 from .models import Suggestion
 from .repository import Repository, SupabaseRepository
 
@@ -36,6 +38,13 @@ def _supabase() -> SupabaseRepository:
 def get_repository() -> Repository:
     try:
         return _supabase()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def get_model_settings() -> ModelSettings:
+    try:
+        return ModelSettings.from_env()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -74,3 +83,29 @@ def booking_suggestion(
         return suggest(booking, flights, adults=adults, minors=minors, request_date=request_date)
     except InvalidPartyComposition as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/suggestions/{booking_id}/model", response_model=ModelSuggestion)
+def booking_model_suggestion(
+    booking_id: str,
+    adults: Optional[int] = Query(None, ge=0, description="Adults in the party, confirmed by the agent."),
+    minors: Optional[int] = Query(None, ge=0, description="Minors in the party, confirmed by the agent."),
+    request_date: Optional[date] = Query(None),
+    repo: Repository = Depends(get_repository),
+    settings: ModelSettings = Depends(get_model_settings),
+) -> ModelSuggestion:
+    """Asks the OpenRouter model to choose among the rule-checked whole-party
+    flights and explain the choice. The model's pick is used only if it is one
+    of those flights; splits and "no option" results stay with the rules."""
+    booking = repo.get_booking(booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail=f"Booking {booking_id} not found")
+    flights = repo.list_flights(booking.origin_airport, booking.destination_airport)
+    try:
+        return model_suggestion(
+            settings, booking, flights, adults=adults, minors=minors, request_date=request_date
+        )
+    except InvalidPartyComposition as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ModelCallError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

@@ -89,6 +89,15 @@ def whole_party_rank(flight: Flight, party_size: int):
     )
 
 
+def whole_party_candidates(booking: Booking, flights: list[Flight]) -> list[Flight]:
+    """Every flight that passes Section 2 and fits the whole party, best first."""
+    party = booking.party_size
+    return sorted(
+        (f for f in flights if is_usable(booking, f) and (f.open_seats_total or 0) >= party),
+        key=lambda f: whole_party_rank(f, party),
+    )
+
+
 # -------------------------------------------------------------------- split
 
 
@@ -269,10 +278,7 @@ def suggest(
         )
 
     usable = [f for f in flights if is_usable(booking, f)]
-    whole = sorted(
-        (f for f in usable if (f.open_seats_total or 0) >= party),
-        key=lambda f: whole_party_rank(f, party),
-    )
+    whole = whole_party_candidates(booking, flights)
 
     base = dict(
         booking_id=booking.booking_id,

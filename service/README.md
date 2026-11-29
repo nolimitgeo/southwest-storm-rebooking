@@ -15,6 +15,15 @@ cp .env.example .env   # then paste the Supabase secret (service_role) key
 
 Open http://127.0.0.1:8000/docs for the interactive API docs. Both tables have row-level security turned on, so the service needs the secret key. Keep that key server-side only.
 
+`.env` holds two groups of settings:
+- **Supabase:** `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- **Model, through OpenRouter:** `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`, read by `app/model_config.py`. It raises a clear error if either one is missing.
+  - This project uses `nvidia/nemotron-3-ultra-550b-a55b:free` (NVIDIA Nemotron 3 Ultra, free tier).
+  - Free models on OpenRouter have tight rate limits. Rate-limit errors come back from the endpoint as 502.
+  - The provider may log prompts sent to free models, which is fine for this mock data.
+
+How this service was requested from Claude Code, including the prompt and the clarifying Q&A, is in [BUILD_PROMPT.md](../BUILD_PROMPT.md).
+
 The `.env` can sit in `service/` or at the repo root. The service loads the first one it finds, walking up from `service/app/`.
 
 This project doesn't automatically grant table access to API roles. `service_role` has read-only access through the migration `grant_service_role_read_rebooking_tables`. Any new table the service reads needs the same `grant select ... to service_role`.
@@ -26,6 +35,16 @@ This project doesn't automatically grant table access to API roles. `service_rol
 | GET | `/health` | `{"status": "ok"}` |
 | GET | `/suggestions?request_date=` | One suggestion for every booking |
 | GET | `/suggestions/{booking_id}?adults=&minors=&request_date=` | Suggestion for one booking |
+| GET | `/suggestions/{booking_id}/model?adults=&minors=&request_date=` | The rules' suggestion plus the OpenRouter model's choice and explanation |
+
+**How the model endpoint works:**
+- The rules pick which flights are allowed: every Section 2 check, and enough seats for the whole party.
+- The model is shown at most 8 of those flights, best first, and chooses one with a short explanation for the agent. It can use the booking's `agent_note` and needs, such as "Land before 9pm local".
+- Its choice is used only if it names one of those flights. Otherwise, or if its reply can't be read, `final_flight_no` falls back to the rules' pick and `model_choice.note` says why.
+- `final_suggestion` is the one to act on. When the model's pick is accepted, the rules run again on that flight, so its fare outcome, warnings and seating describe the flight actually offered. `rule_suggestion` is the rules' own pick, kept for comparison.
+- Splits and "no option" results stay with the rules, so the adult/minor safety check never depends on the model.
+- Only the booking fields listed in `BOOKING_FIELDS_FOR_MODEL` (`app/advisor.py`) are sent: party size, route, earliest departure, fare class, waiver flag, needs and the agent note. Names, booking ids, fares paid and loyalty tier never leave the service. The agent note is sent because it carries constraints like "Land before 9pm local", so agents shouldn't put personal details in it.
+- If the OpenRouter settings are missing, the endpoint returns 503 naming the missing setting. If OpenRouter itself fails, it returns 502.
 
 `adults` and `minors` are optional:
 - If you give only one, the service works out the other from `party_size`. For example, `?adults=1` on a party of 4 means 3 minors.
