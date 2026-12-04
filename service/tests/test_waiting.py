@@ -240,13 +240,13 @@ def test_unreadable_batch_reply_saves_nothing():
 def test_retry_asks_the_model_for_one_booking(api, monkeypatch):
     repo = FakePageRepo([booking()], [flight("A", "2026-11-18T09:00")])
     monkeypatch.setattr("app.main.suggest_batch", lambda settings, bookings, flights: [saved(["A"], reason="Fresh reason.")])
-    r = api(repo).post("/bookings/BKG-T1/suggestion")
+    r = api(repo).post("/bookings/BKG-T1/suggestion", json={})
     assert r.status_code == 200 and r.json()["reason"] == "Fresh reason."
 
 
 def test_retry_says_when_the_model_gave_no_usable_answer(api, monkeypatch):
     monkeypatch.setattr("app.main.suggest_batch", lambda *a: [])
-    r = api(FakePageRepo([booking()], [flight("A", "2026-11-18T09:00")])).post("/bookings/BKG-T1/suggestion")
+    r = api(FakePageRepo([booking()], [flight("A", "2026-11-18T09:00")])).post("/bookings/BKG-T1/suggestion", json={})
     assert r.status_code == 502
 
 
@@ -266,3 +266,9 @@ def test_a_sit_together_note_never_moves_the_party_to_a_later_flight():
     assert batch({"suggestions": [{"item": 1, "option": 2, "reason": "Seats all four together."}]}, [family], flights) == []
     [s] = batch({"suggestions": [{"item": 1, "option": 1, "reason": "First with room."}]}, [family], flights)
     assert s.flight_nos == ["SOON"]
+
+
+def test_other_websites_cannot_spend_model_calls(api):
+    client = api(FakePageRepo([booking()], [flight("A", "2026-11-18T09:00")]))
+    # A browser sends a bodyless POST to another site without asking first. JSON it must ask about.
+    assert client.post("/bookings/BKG-T1/suggestion").status_code == 422

@@ -18,7 +18,7 @@ test.describe('family of four split', () => {
     await page.goto('/')
     const confirm = page.getByRole('button', { name: 'Confirm TEST-SPLIT' })
     await confirm.click() // opens the booking at the check instead of confirming
-    const adult = page.getByRole('checkbox', { name: /flying alone is an adult/ })
+    const adult = page.getByRole('checkbox', { name: /each flight has an adult/i })
     await expect(adult).toBeFocused()
     expect(confirms).toHaveLength(0)
 

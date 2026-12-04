@@ -12,7 +12,7 @@ from typing import Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from .advisor import ModelCallError, ModelSuggestion, model_suggestion, suggest_batch
@@ -161,6 +161,7 @@ def waiting_bookings(repo: Repository = Depends(get_repository)) -> list[Waiting
 @app.post("/bookings/{booking_id}/suggestion", response_model=WaitingBooking)
 def retry_suggestion(
     booking_id: str,
+    _: dict = Body(description="Send {}. Requiring JSON stops other websites from using up model calls."),
     repo: Repository = Depends(get_repository),
     settings: ModelSettings = Depends(get_model_settings),
 ) -> WaitingBooking:
@@ -186,7 +187,7 @@ def confirm_booking(
     if sorted(body.flight_nos) != sorted(f.flight_no for f in row.flights):
         raise HTTPException(status_code=409, detail="The suggestion has changed. Check the new one before confirming.")
     if row.suggestion_status == "split_party_confirm" and not body.adult_confirmed:
-        raise HTTPException(status_code=422, detail="Confirm that the passenger flying alone is an adult.")
+        raise HTTPException(status_code=422, detail="Confirm that each flight has an adult from this party.")
     result = repo.confirm(
         booking_id=booking_id,
         status=row.suggestion_status,

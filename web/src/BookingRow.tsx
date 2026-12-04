@@ -122,7 +122,7 @@ export function BookingRow({ booking: b, isOpen, isLeaving, error, onOpen, onClo
           {isSplit && (
             <label className={`check ${adultConfirmed ? 'ticked' : ''}`}>
               <input ref={adultBox} type="checkbox" checked={adultConfirmed} onChange={(e) => setAdultConfirmed(e.target.checked)} />
-              The person flying alone is an adult
+              Each flight has an adult from this party
             </label>
           )}
 
