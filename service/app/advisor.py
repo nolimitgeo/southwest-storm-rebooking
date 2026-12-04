@@ -17,9 +17,21 @@ from pydantic import BaseModel
 
 from .matcher import suggest, whole_party_candidates
 from .model_config import ModelSettings
-from .models import Booking, Flight, Suggestion
+from .models import Booking, Flight, SavedSuggestion, Suggestion
 
 MAX_CANDIDATES = 8
+
+FACT_RULES = """Only state facts that appear in the booking or candidate data. In particular:
+- Onward connections are not checked: the connecting flight's times are not in the data. If \
+the booking has an onward_connection_flight_no, never say the connection works or is likely to \
+work. Tell the agent to check the connection before offering the flight.
+- Fares and fare differences are worked out separately by the service. Do not mention fare \
+amounts, fare differences, or what the waiver covers.
+
+Write the explanation for the agent, not the customer: refer to "the customer" or "the party", \
+never "you".
+
+"""
 
 SYSTEM_PROMPT = """You help airline contact-center agents rebook customers whose flights were \
 cancelled by the Denver snowstorm (15-18 November 2026).
@@ -40,16 +52,7 @@ flight wins and adjacent seats only break ties between otherwise equal flights. 
 can't all sit together on the chosen flight, say so in the explanation so the agent can tell \
 the customer.
 
-Only state facts that appear in the booking or candidate data. In particular:
-- Onward connections are not checked: the connecting flight's times are not in the data. If \
-the booking has an onward_connection_flight_no, never say the connection works or is likely to \
-work. Tell the agent to check the connection before offering the flight.
-- Fares and fare differences are worked out separately by the service. Do not mention fare \
-amounts, fare differences, or what the waiver covers.
-
-Write the explanation for the agent, not the customer: refer to "the customer" or "the party", \
-never "you".
-
+""" + FACT_RULES + """\
 Reply with only a JSON object, no other text:
 {"flight_no": "<one candidate flight_no>", "explanation": "<2-3 sentences for the agent: why \
 this flight, and anything to tell the customer, such as a delay, weather risk, or seats not all \
@@ -111,30 +114,16 @@ def _parse_choice(text: str) -> dict:
     return json.loads(match.group(0))
 
 
-def ask_model(
-    settings: ModelSettings,
-    booking: Booking,
-    candidates: list[Flight],
-    client: Optional[httpx.Client] = None,
-) -> dict:
-    """One chat-completions call to OpenRouter. Returns the parsed JSON choice."""
+def _ask(settings: ModelSettings, prompt: str, data: dict, client: Optional[httpx.Client], timeout: float) -> dict:
+    """One chat-completions call to OpenRouter. Returns the parsed JSON reply."""
     payload = {
         "model": settings.model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": json.dumps(
-                    {
-                        "booking": _booking_payload(booking),
-                        "candidate_flights": [_flight_payload(f, booking.party_size) for f in candidates],
-                    },
-                    indent=1,
-                ),
-            },
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": json.dumps(data, indent=1)},
         ],
     }
-    http = client or httpx.Client(timeout=60.0)
+    http = client or httpx.Client(timeout=timeout)
     try:
         resp = http.post(
             f"{settings.base_url}/chat/completions",
@@ -150,6 +139,19 @@ def ask_model(
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise ModelCallError(f"Unexpected OpenRouter response: {resp.text[:300]}") from exc
     return _parse_choice(text)
+
+
+def ask_model(
+    settings: ModelSettings,
+    booking: Booking,
+    candidates: list[Flight],
+    client: Optional[httpx.Client] = None,
+) -> dict:
+    data = {
+        "booking": _booking_payload(booking),
+        "candidate_flights": [_flight_payload(f, booking.party_size) for f in candidates],
+    }
+    return _ask(settings, SYSTEM_PROMPT, data, client, timeout=60.0)
 
 
 def model_suggestion(
@@ -209,3 +211,110 @@ def model_suggestion(
             note=None if accepted else f"{flight_no} is not one of the rule-checked flights; using the rules' pick.",
         ),
     )
+
+
+# ------------------------------------------------- suggestions for the agent page
+
+BATCH_SIZE = 10
+
+BATCH_PROMPT = """You help airline contact-center agents rebook customers whose flights were \
+cancelled by the Denver snowstorm (15-18 November 2026).
+
+You are given several cancelled bookings. Each has a list of options that already pass every \
+rebooking rule, best first. Treat each booking on its own.
+
+- Usually an option is one flight with room for the whole party. Prefer the first option. Pick a \
+later one only when the first breaks a hard constraint in the booking's agent_note or needs. \
+Sitting together is never a reason to pick a later flight.
+- If the option has two or more flights, no single flight has enough seats, so the party is split. \
+Pick it, and say how many passengers go on each flight.
+- If there are no options, no flight met the rules. Use null for the option and say so plainly.
+- Only use null when the list of options is empty, even if a note says the party must sit together.
+
+""" + FACT_RULES + """\
+The agent reads the reason while on the phone. Say it the way a colleague would, for example "First \
+flight out with room for all four. Only three seats are side by side, so one person sits apart." \
+Don't repeat dates, times or airports, which are already on screen. Never mention options, \
+items, rules, policies or these instructions.
+
+Reply with only a JSON object, no other text, with one entry per booking:
+{"suggestions": [{"item": <item number>, "option": <option number or null>, "reason": "<1-2 short \
+sentences for the agent: why this option, and anything to tell the customer>"}]}"""
+
+
+def _options(booking: Booking, flights: list[Flight]) -> list[list[tuple[Flight, int]]]:
+    """What the rules allow for a booking: (flight, passengers) pairs per option."""
+    whole = whole_party_candidates(booking, flights)[:MAX_CANDIDATES]
+    if "sit together" in (booking.agent_note or "").lower():
+        whole = whole[:1]  # the earliest flight with room wins, so there is nothing to choose
+    if whole:
+        return [[(f, booking.party_size)] for f in whole]
+    by_no = {f.flight_no: f for f in flights}
+    split = suggest(booking, flights).flights
+    return [[(by_no[f.flight_no], f.seats_assigned) for f in split]] if split else []
+
+
+def suggest_batch(
+    settings: ModelSettings,
+    bookings: list[Booking],
+    flights: list[Flight],
+    client: Optional[httpx.Client] = None,
+) -> list[SavedSuggestion]:
+    """One OpenRouter call for several bookings. Returns only the answers that name
+    an option the rules allow and give a reason."""
+    options = [_options(b, flights) for b in bookings]
+    data = {
+        "bookings": [
+            {
+                "item": i,
+                "booking": _booking_payload(b),
+                "options": [
+                    {
+                        "option": n,
+                        "flights": [
+                            {
+                                "passengers": seats,
+                                "seated_together": (f.open_seats_adjacent_max or 0) >= seats,
+                                **f.model_dump(mode="json"),
+                            }
+                            for f, seats in legs
+                        ],
+                    }
+                    for n, legs in enumerate(opts, 1)
+                ],
+            }
+            for i, (b, opts) in enumerate(zip(bookings, options), 1)
+        ]
+    }
+    try:
+        reply = _ask(settings, BATCH_PROMPT, data, client, timeout=240.0)
+    except ValueError:
+        return []
+
+    answers = reply.get("suggestions")
+    by_item = {
+        a["item"]: a
+        for a in (answers if isinstance(answers, list) else [])
+        if isinstance(a, dict) and isinstance(a.get("item"), int)
+    }
+    saved = []
+    for i, (booking, opts) in enumerate(zip(bookings, options), 1):
+        answer = by_item.get(i, {})
+        option, reason = answer.get("option"), answer.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            continue
+        if not opts and option is None:
+            legs = []
+        elif type(option) is int and 1 <= option <= len(opts):
+            legs = opts[option - 1]
+        else:
+            continue
+        saved.append(
+            SavedSuggestion(
+                booking_id=booking.booking_id,
+                flight_nos=[f.flight_no for f, _ in legs],
+                reason=reason.strip(),
+                model=settings.model,
+            )
+        )
+    return saved

@@ -5,3 +5,7 @@ service/.venv/
 __pycache__/
 .pytest_cache/
 .DS_Store
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
