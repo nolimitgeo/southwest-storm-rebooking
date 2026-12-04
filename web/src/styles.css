@@ -1,0 +1,112 @@
+:root {
+  --ink: #14294b;
+  --muted: #4f6280;
+  --snow: #e9eff6;
+  --surface: #fff;
+  --line: #c6d2e1;
+  --blue: #1d56b8;
+  --ready: #17643f;
+  --split: #8a4a00;
+  --none: #9c2138;
+  --ready-tint: #e3f2ea;
+  --split-tint: #fdeed2;
+  --none-tint: #fbe4e8;
+  font-family: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--snow);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body, p, ul, h1, h2 { margin: 0; padding: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.6; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; }
+h1 { font-size: 1.75rem; line-height: 1.1; }
+header p { color: var(--muted); }
+
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.sub { color: var(--muted); font-size: 0.9rem; }
+
+/* The latest confirmation stays in view while the agent books the flight. */
+.confirmed {
+  position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: auto 1fr; gap: 0 20px; align-items: center;
+  padding: 12px 16px; margin-bottom: 16px; border-radius: 8px; color: #fff; background: var(--ready); animation: drop 0.25s;
+}
+.confirmed > p { grid-column: 2; }
+.confirmed > .status { grid-row: 1 / span 5; padding: 6px 14px 6px 6px; border-radius: 8px; background: #fff; }
+@keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
+.load-error { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.load-error, .row-error { color: var(--none); font-weight: 600; }
+
+/* Icon, colour and plain words. Only bookings that need care get a tinted row. */
+.status { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.status small { display: block; font-size: 0.8rem; font-weight: 400; line-height: 1.1; }
+.status i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; }
+.status.ready_to_confirm { color: var(--ready); }
+.status.ready_to_confirm i { background: var(--ready-tint); }
+.status.split_party_confirm { color: var(--split); }
+.status.no_option_found { color: var(--none); }
+.booking.split_party_confirm .row { background: linear-gradient(90deg, var(--split-tint), #fff 45%); }
+.booking.no_option_found .row { background: linear-gradient(90deg, var(--none-tint), #fff 45%); }
+
+.bookings { list-style: none; background: var(--surface); border-top: 1px solid var(--line); }
+.booking { border-bottom: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 14px; padding-right: 16px; }
+.summary {
+  flex: 1; display: grid; grid-template-columns: 190px 1.1fr 1.1fr 1.3fr; gap: 16px; align-items: center;
+  padding: 10px 0 10px 16px; border: 0; background: none; text-align: left;
+}
+.summary > span:not(.status) { display: grid; min-width: 0; }
+
+/* Outlined in the list, solid on the booking being worked on. */
+.confirm {
+  min-width: 116px; padding: 9px 14px; border: 1.5px solid var(--blue); border-radius: 7px; font-weight: 600;
+  color: var(--blue); background: #fff; transition: background 0.12s, color 0.12s, transform 0.08s;
+}
+.confirm:hover, .open .confirm { color: #fff; background: var(--blue); }
+.confirm:active { transform: scale(0.96); }
+.open .confirm.waiting { color: var(--muted); background: #eef2f7; border-color: var(--line); }
+.confirm.lit { animation: lit 0.45s; }
+.confirm.done { color: #fff; background: var(--ready); border-color: var(--ready); opacity: 1; }
+@keyframes lit { 40% { box-shadow: 0 0 0 7px #1d56b840; } }
+.leaving { overflow: hidden; background: var(--ready-tint); animation: leave 0.8s forwards; }
+.leaving .row { background: none !important; }
+@keyframes leave { 0%, 50% { max-height: 110px; opacity: 1; } 100% { max-height: 0; opacity: 0; } }
+.row-error { padding: 0 16px 10px; }
+
+/* The flight, seats and waiver first. Everything else opens on request. */
+.details { display: grid; gap: 14px; padding: 8px 20px 22px 66px; }
+.details h2 { font-size: 1.4rem; line-height: 1.2; }
+.flights { display: flex; flex-wrap: wrap; gap: 14px 46px; }
+.seats { display: flex; gap: 20px; margin: 8px 0 4px; }
+.seats span { display: flex; gap: 3px; }
+.seats i { width: 26px; height: 28px; border-radius: 7px 7px 3px 3px; background: var(--blue); }
+.fare { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--ready); }
+.fare.owed { color: var(--split); }
+.reason { max-width: 75ch; }
+.reason button, .load-error button { padding: 3px 10px; border: 1.5px solid var(--blue); border-radius: 6px; color: var(--blue); background: #fff; }
+.check {
+  display: flex; gap: 10px; align-items: center; width: fit-content; padding: 9px 14px; border-radius: 8px;
+  font-weight: 600; color: var(--split); background: var(--split-tint); transition: background 0.15s, color 0.15s;
+}
+label.check { cursor: pointer; }
+.check input { width: 22px; height: 22px; accent-color: var(--ready); }
+.check.ticked { color: var(--ready); background: var(--ready-tint); }
+details summary { width: fit-content; cursor: pointer; font-weight: 600; color: var(--blue); }
+details p { max-width: 75ch; margin-top: 6px; }
+
+@media (max-width: 860px) {
+  header { flex-wrap: wrap; gap: 0 16px; }
+  .row { flex-direction: column; align-items: stretch; padding: 0 16px 14px; }
+  .summary { grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 12px 0 0; }
+  .details { padding-left: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation-duration: 0.01s !important; transition: none !important; }
+}

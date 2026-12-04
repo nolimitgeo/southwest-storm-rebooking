@@ -2,7 +2,7 @@
 
 Pure functions, no I/O. Clause numbers refer to the Storm Travel Waiver Fare
 Rules Bulletin (Denver, November 2026); section numbers marked "spec" refer to
-REBOOKING_SPEC.md.
+SPEC.md.
 """
 
 from __future__ import annotations

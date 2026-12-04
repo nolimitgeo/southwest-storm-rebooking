@@ -118,3 +118,68 @@ class Suggestion(BaseModel):
     revenue_management: RevenueManagementFlag
     warnings: list[str]
     agent_note: Optional[str] = None
+
+
+# -------------------------------------------------------------- agent page
+
+
+class SavedSuggestion(BaseModel):
+    """One row of public.rebooking_suggestions: the model's answer for a booking."""
+
+    booking_id: str
+    flight_nos: list[str]  # empty: no flight met the rules
+    reason: str
+    model: str
+
+
+class ConfirmedSeats(BaseModel):
+    flight_no: str
+    seats: int
+
+
+class Confirmation(BaseModel):
+    """One row of public.rebooking_confirmations."""
+
+    booking_id: str
+    flights: list[ConfirmedSeats]
+
+
+PageStatus = Literal["ready_to_confirm", "split_party_confirm", "no_option_found"]
+
+
+class WaitingBooking(BaseModel):
+    """Everything the agent page shows for one booking."""
+
+    booking_id: str
+    lead_passenger_name: str
+    party_size: int
+    origin_airport: str
+    destination_airport: str
+    earliest_acceptable_departure: datetime
+    cancellation_time: datetime
+    waiver_eligible: bool
+    agent_note: Optional[str]
+    suggestion_status: PageStatus
+    flights: list[FlightOption]
+    reason: Optional[str]
+    # "rules" when there is no usable model answer, so the page can say so.
+    suggested_by: Literal["model", "rules"]
+    fare_summary: Optional[str]
+    # Set only when the customer owes a difference.
+    fare_difference_usd: Optional[float]
+    # Short reminders of what to check or tell the customer.
+    checks: list[str]
+    # What to do when there is no flight, or the customer refuses a split.
+    next_step: Optional[str]
+
+
+class ConfirmRequest(BaseModel):
+    # The flights the agent was looking at, so nothing else can be confirmed.
+    flight_nos: list[str]
+    adult_confirmed: bool = False
+    opened_at: Optional[datetime] = None
+
+
+class ConfirmResult(BaseModel):
+    booking_id: str
+    suggestion_status: PageStatus

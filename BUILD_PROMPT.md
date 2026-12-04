@@ -1,8 +1,8 @@
-# Build prompt: Denver storm rebooking service
+# Build prompt: Denver storm rebooking service and agent page
 
-These are the prompts used with Claude Code to build `service/`, so anyone can see how the service was requested, or rebuild it the same way. The user's own messages are quoted word for word. The clarifying questions Claude asked, and the answers given, follow the prompt.
+These are the prompts used with Claude Code to build `service/` and `web/`, so anyone can see how the service was requested, or rebuild it the same way. The user's own messages are quoted word for word. The clarifying questions Claude asked, and the answers given, follow the prompt.
 
-**Inputs the prompt relies on:** `REBOOKING_SPEC.md`, the *Storm Travel Waiver Fare Rules Bulletin* PDF, and the Supabase tables `cancelled_bookings` and `flight_seat_availability`. Those two tables were loaded earlier in the same session from the CSVs in `spreadsheets/`.
+**Inputs the prompt relies on:** `SPEC.md`, the *Storm Travel Waiver Fare Rules Bulletin* PDF, and the Supabase tables `cancelled_bookings` and `flight_seat_availability`. Those two tables were loaded earlier in the same session from the CSVs in `spreadsheets/`.
 
 ## 1. The original prompt
 
@@ -122,3 +122,43 @@ A live check on four bookings worked, but one explanation claimed an onward conn
 - 38 tests pass. The model endpoint's tests use a fake OpenRouter.
 - A live run against Supabase gives one whole-party suggestion for each of the 140 bookings, matching an offline run over the CSVs.
 - Pull request: nolimitgeo/southwest-storm-rebooking#1
+
+## 6. The agent page
+
+**The request**, with the acceptance criteria attached:
+
+> What I want you to do is build the page on top of the rebooking service. That way the agent can see everything that they need within the acceptance criteria, as in like the waiting bookings, suggesting a new flight. One click is all it should take for rebooking a customer. And then each row shows what the agent needs to know.
+>
+> [...] they must see waiting bookings, must do confirm, and one screen should have all of it. We should not be using separate screens
+>
+> [...] I was thinking of using test-driven development in building this page [...] I'm using end-to-end testing, using tools such as Playwright to test the page to make sure it works correctly.
+>
+> Let's plan that out, finally, and ask me any questions if you need to, and let's build a plan before implementing this
+
+**Questions and answers before the build:**
+
+| Question | Answer |
+|---|---|
+| The criteria want a family of four split when their best flight has only 3 seats together. Claude recommended splitting BKG-10050 that way. | **Rejected**, after checking with Priya: "If one plane has enough open seats for everyone, even scattered, keep the family on that plane. Only split across two if there are no seats, such as when the party size exceeds the available seats." |
+| The fourth passenger of a split flies alone, and the data doesn't say who is an adult. | A tick box on splits only. Every other booking is one click. |
+| All 140 real bookings have a usable flight, so how do reviewers see `no_option_found`? | Add a labelled test booking. |
+
+**Decisions made during the build:**
+
+| Topic | Decision |
+|---|---|
+| Written criteria vs the split answer | BKG-10050 is the only real booking that matches the criteria's split case, and it stays on one plane. The written criteria need updating before the review. |
+| Same topic, later | The user met with Priya and reported that the family-of-four result is fine to keep. The text of the written criteria hasn't changed, so the README states the difference. |
+| Split demo | No real booking needs a split and no existing flights could produce one, so there is a labelled test family of four with two test flights. |
+| Model reasons | The first live batch wrote things like "First option" and "per policy". The prompt now asks for what a colleague would say on a call. |
+| Lost message | A Playwright test found that "already confirmed" disappeared along with the booking's row. It now shows at the top of the page. |
+| Sitting together | In the live run, the model moved BKG-10050 and BKG-10116 to later flights so each party could sit together, which breaks the split answer above. For bookings with a "sit together" note, the model is now offered only the earliest flight with room. |
+
+**The redesign.** After seeing the first version, the user said:
+
+> It looks good. [...] when I'm going through the flags or the text, a lot of it can be overwhelming for a new agent. We want a user experience that is very easy to grasp. Using the power of colors and modern user-experience techniques [...] can help.
+
+Claude researched similar tools and showed two mockups. The user chose Option A, a calm list:
+- Each status has an icon, a color and plain words. Only rows that need extra care are tinted.
+- The flight, seats and waiver show first. Fare details and notes open on click.
+- Confirm stays grey until a split's adult box is ticked. A confirmed row turns green and folds away.
